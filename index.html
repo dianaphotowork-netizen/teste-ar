@@ -1,199 +1,88 @@
 <!DOCTYPE html>
-<!-- Declaração do tipo de documento: indica ao browser que este é um ficheiro HTML5 -->
-<html>
+<html lang="pt">
 <head>
-  <!-- Define a codificação de caracteres como UTF-8 (suporta acentos e caracteres especiais) -->
   <meta charset="UTF-8">
-  <!-- Torna a página responsiva: a largura da viewport iguala a largura do ecrã do dispositivo -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Título que aparece no separador do browser -->
-  <title>Ex.1 — Eventos e Animação AR</title>
-
-  <!-- Biblioteca A-Frame: motor 3D/WebXR que permite criar cenas 3D com HTML declarativo -->
-  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-  <!-- MindAR: extensão para A-Frame que adiciona rastreamento de imagem (Image Tracking) via câmara -->
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-
+  <title>WebAR — Exercícios de Demonstração</title>
   <style>
-    /* Remove margens e esconde barras de scroll para a cena AR ocupar o ecrã inteiro */
-    body { margin: 0; overflow: hidden; }
-
-    /* Caixa de texto flutuante que mostra mensagens ao utilizador (estado do target) */
-    #overlay {
-      position: fixed;          /* Fica fixo no ecrã, independente do scroll */
-      top: 20px;                /* 20px abaixo do topo */
-      left: 50%;                /* Começa a 50% da largura */
-      transform: translateX(-50%); /* Centra horizontalmente */
-      z-index: 999;             /* Fica sempre por cima de todos os outros elementos */
-      background: rgba(0,0,0,0.75); /* Fundo preto semi-transparente */
-      color: #00B4D8;           /* Texto azul ciano */
-      padding: 10px 20px;       /* Espaçamento interno */
-      border-radius: 20px;      /* Cantos arredondados */
-      font-family: sans-serif;  /* Fonte sem serifas */
-      font-size: 14px;
-      text-align: center;
-      transition: all 0.3s;     /* Animação suave em todas as propriedades ao mudar de estado */
-    }
-
-    /* Classe aplicada quando o target é encontrado: muda o fundo para azul ciano */
-    #overlay.found { background: rgba(0,180,216,0.85); color: #fff; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0D1B2A; color: #CAF0F8; min-height: 100vh; }
+    .header { padding: 2rem; text-align: center; border-bottom: 3px solid #00B4D8; }
+    .header h1 { font-size: 2rem; color: #00B4D8; margin-bottom: 0.5rem; }
+    .header p { color: #8B95A2; font-size: 0.95rem; }
+    .target-box { text-align: center; padding: 1.5rem; background: #1B2838; margin: 1.5rem auto; max-width: 600px; border-radius: 12px; }
+    .target-box img { max-width: 180px; border: 2px solid #00B4D8; border-radius: 8px; }
+    .target-box p { font-size: 0.8rem; color: #8B95A2; margin-top: 0.5rem; }
+    .target-box strong { color: #00B4D8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.2rem; padding: 1.5rem; max-width: 960px; margin: 0 auto; }
+    .card { background: #1B2838; border-radius: 12px; padding: 1.4rem; border-left: 4px solid #00B4D8; }
+    .card.face { border-left-color: #FF6B35; }
+    .card.loc { border-left-color: #90E0EF; }
+    .card h2 { font-size: 1.05rem; color: #fff; margin-bottom: 0.25rem; }
+    .tag { display: inline-block; font-size: 0.65rem; padding: 2px 8px; border-radius: 10px; background: #0077B6; color: #fff; margin-bottom: 0.7rem; }
+    .tag.face { background: #FF6B35; }
+    .tag.loc { background: #415A77; }
+    .card p { font-size: 0.82rem; color: #8B95A2; line-height: 1.5; margin-bottom: 0.8rem; }
+    .card a { display: inline-block; padding: 0.45rem 1rem; background: #00B4D8; color: #0D1B2A; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 0.82rem; }
+    .card.face a { background: #FF6B35; }
+    .card.loc a { background: #90E0EF; color: #0D1B2A; }
+    .note { max-width: 960px; margin: 0.5rem auto; padding: 0 1.5rem 2rem; font-size: 0.78rem; color: #415A77; line-height: 1.6; }
+    .note strong { color: #00B4D8; }
   </style>
 </head>
 <body>
+  <div class="header">
+    <h1>WebAR — Exercícios de Demonstração</h1>
+    <p>Exemplos funcionais · MindAR + A-Frame · Formação 14h</p>
+  </div>
 
-<!-- Overlay inicial: instrução visível antes de qualquer target ser detetado -->
-<div id="overlay">📷 Aponte a câmara para o target</div>
+  <div class="target-box">
+    <p><strong>Image Target para Ex.1, Ex.2 e Ex.5:</strong> imprima ou abra num segundo ecrã</p>
+    <img src="https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.png" alt="Target">
+    <p>Cartão de exemplo do MindAR</p>
+  </div>
 
-<!--
-  <a-scene>: raiz de toda a cena 3D A-Frame.
-  Atributos:
-    mindar-image: configura o MindAR para rastreamento de imagem
-      - imageTargetSrc: URL do ficheiro .mind (mapa de features do target)
-      - autoStart: true → inicia a câmara automaticamente ao carregar a página
-      - uiScanning: no → desativa o UI padrão de scanning do MindAR
-    color-space: sRGB → garante cores corretas no espaço de cor standard
-    renderer: ativa gestão de cor e luzes fisicamente corretas (PBR)
-    vr-mode-ui: enabled: false → esconde o botão "entrar em VR"
-    device-orientation-permission-ui: enabled: false → não pede permissão de orientação do dispositivo
--->
-<a-scene
-  mindar-image="imageTargetSrc: https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind; autoStart: true; uiScanning: no;"
-  color-space="sRGB"
-  renderer="colorManagement: true, physicallyCorrectLights"
-  vr-mode-ui="enabled: false"
-  device-orientation-permission-ui="enabled: false">
+  <div class="grid">
+    <div class="card">
+      <h2>Ex.1 — Eventos e Animação</h2>
+      <span class="tag">Image Tracking</span>
+      <p>Cubo 3D com rotação contínua, esferas flutuantes, dodecaedro. Tap no cubo para mudar de cor. Demonstra targetFound/targetLost + animações.</p>
+      <a href="ex1_eventos_animacao.html">Abrir →</a>
+    </div>
+    <div class="card">
+      <h2>Ex.2 — Vídeo AR</h2>
+      <span class="tag">Image Tracking</span>
+      <p>Vídeo que reproduz ao detetar target e pausa ao perder. Moldura, indicador animado. Demonstra play/pause com eventos JS.</p>
+      <a href="ex2_video_ar.html">Abrir →</a>
+    </div>
+    <div class="card face">
+      <h2>Ex.3 — Filtro Facial</h2>
+      <span class="tag face">Face Tracking</span>
+      <p>Óculos dourados, coroa com jóia pulsante, nariz vermelho, blush rosa. Tudo posicionado nos anchor points do rosto.</p>
+      <a href="ex3_filtro_facial.html">Abrir →</a>
+    </div>
+    <div class="card face">
+      <h2>Ex.4 — Face Mesh + Occluder</h2>
+      <span class="tag face">Face Tracking</span>
+      <p>4 modos: face mesh colorido, occluder com anéis orbitais, anéis sem occluder (para comparar), limpar. Botões interativos.</p>
+      <a href="ex4_facemesh.html">Abrir →</a>
+    </div>
+    <div class="card">
+      <h2>Ex.5 — Custom Components JS</h2>
+      <span class="tag">Image Tracking</span>
+      <p>3 componentes A-Frame em JavaScript: tap-to-cycle (muda cor), auto-spin (rotação via tick), hover-float (flutuação sinusoidal).</p>
+      <a href="ex5_custom_component.html">Abrir →</a>
+    </div>
+    <div class="card loc">
+      <h2>Ex.6 — Location-Based AR</h2>
+      <span class="tag loc">Geolocalização</span>
+      <p>4 POIs virtuais a ~50m (N/S/E/O) com AR.js + GPS. Formas 3D com labels. Testar no exterior ou simular no DevTools.</p>
+      <a href="ex6_location.html">Abrir →</a>
+    </div>
+  </div>
 
-  <!--
-    <a-camera>: câmara virtual da cena 3D.
-    - position="0 0 0": câmara na origem do espaço 3D
-    - look-controls="enabled: false": desativa rotação manual da câmara (o MindAR controla)
-    - cursor: habilita deteção de cliques/taps sem necessitar de "fuse" (tempo de fixação)
-    - raycaster: lança raios até 10000 unidades e só deteta objetos com a classe "clickable"
-  -->
-  <a-camera position="0 0 0" look-controls="enabled: false"
-    cursor="fuse: false; rayOrigin: mouse;"
-    raycaster="far: 10000; objects: .clickable">
-  </a-camera>
-
-  <!--
-    <a-entity mindar-image-target>: contentor ligado ao target de imagem.
-    O MindAR mostra este entity (e todos os seus filhos) quando o target é detetado,
-    e esconde-os quando o target sai de campo.
-    targetIndex: 0 → usa o primeiro (e único) target definido no ficheiro .mind
-  -->
-  <a-entity mindar-image-target="targetIndex: 0">
-
-    <!--
-      Plano de fundo escuro semi-transparente que serve de "moldura" para os objetos 3D.
-      - position: ligeiramente atrás dos objetos (z=-0.01) para ficar no fundo
-      - width/height: 1.05 × 0.9 unidades A-Frame
-      - opacity: 0.6 → 60% opaco
-    -->
-    <a-plane position="0 0.15 -0.01" width="1.05" height="0.9" color="#0D1B2A" opacity="0.6"></a-plane>
-
-    <!--
-      Cubo principal interativo.
-      - id="mainCube": identificador usado pelo JavaScript para adicionar o evento de click
-      - class="clickable": necessário para o raycaster detetar este objeto
-      - position: centro da cena, ligeiramente à frente (z=0.05)
-      - scale: 0.25 em todos os eixos (tamanho reduzido)
-      - color: azul ciano inicial
-      - material: aspeto metálico suave (metalness=0.3, roughness=0.6)
-      - animation: roda continuamente 360° no eixo Y em 4 segundos, em loop infinito, com velocidade linear
-    -->
-    <a-box
-      id="mainCube"
-      class="clickable"
-      position="0 0.3 0.05"
-      scale="0.25 0.25 0.25"
-      color="#00B4D8"
-      material="metalness: 0.3; roughness: 0.6"
-      animation="property: rotation; to: 0 360 0; dur: 4000; loop: true; easing: linear">
-    </a-box>
-
-    <!--
-      Esfera à esquerda com animação de flutuação vertical.
-      - from/to: move entre y=0.28 e y=0.42 (amplitude de 0.14 unidades)
-      - dur: 1500ms por ciclo
-      - dir: alternate → sobe e desce alternadamente
-      - easing: easeInOutSine → movimento suave de aceleração/desaceleração
-    -->
-    <a-sphere
-      position="-0.35 0.35 0.05" radius="0.07" color="#FF6B35"
-      material="metalness: 0.5; roughness: 0.3"
-      animation="property: position; from: -0.35 0.28 0.05; to: -0.35 0.42 0.05; dur: 1500; dir: alternate; loop: true; easing: easeInOutSine">
-    </a-sphere>
-
-    <!--
-      Esfera à direita com flutuação desfasada (dur=1800ms diferente da esquerda=1500ms),
-      criando um efeito visual assíncrono entre as duas esferas.
-    -->
-    <a-sphere
-      position="0.35 0.35 0.05" radius="0.07" color="#90E0EF"
-      material="metalness: 0.5; roughness: 0.3"
-      animation="property: position; from: 0.35 0.28 0.05; to: 0.35 0.42 0.05; dur: 1800; dir: alternate; loop: true; easing: easeInOutSine">
-    </a-sphere>
-
-    <!--
-      Dodecaedro dourado pequeno no topo da composição.
-      - radius: 0.04 → tamanho pequeno
-      - animation: roda 360° em X e Y simultaneamente em 6 segundos (rotação tridimensional)
-      - metalness: 0.7; roughness: 0.2 → aspeto muito metálico e brilhante
-    -->
-    <a-dodecahedron
-      position="0 0.55 0.05" radius="0.04" color="#FFD700"
-      material="metalness: 0.7; roughness: 0.2"
-      animation="property: rotation; from: 0 0 0; to: 360 360 0; dur: 6000; loop: true; easing: linear">
-    </a-dodecahedron>
-
-    <!--
-      Texto de instrução fixo na parte inferior da composição AR.
-      - align: center → centrado horizontalmente
-      - width: 1.8 → largura do bloco de texto (evita corte)
-    -->
-    <a-text value="TOCA NO CUBO!" position="0 -0.08 0.01" align="center" color="#FFFFFF" width="1.8"></a-text>
-
-  </a-entity>
-</a-scene>
-
-<script>
-  // Referência ao elemento overlay (caixa de mensagens no topo do ecrã)
-  const overlay = document.getElementById('overlay');
-
-  // Referência ao entity que contém o mindar-image-target (pai de todos os objetos AR)
-  const target = document.querySelector('[mindar-image-target]');
-
-  // Referência ao cubo interativo pelo seu id
-  const cube = document.getElementById('mainCube');
-
-  // Evento disparado pelo MindAR quando o target de imagem é detetado pela câmara.
-  // Atualiza o texto do overlay e aplica a classe CSS 'found' (fundo azul ciano).
-  target.addEventListener('targetFound', () => {
-    overlay.textContent = '✅ Target detetado! Toca no cubo';
-    overlay.classList.add('found');
-  });
-
-  // Evento disparado pelo MindAR quando o target sai do campo de visão da câmara.
-  // Repõe o texto inicial e remove a classe 'found'.
-  target.addEventListener('targetLost', () => {
-    overlay.textContent = '📷 Aponte a câmara para o target';
-    overlay.classList.remove('found');
-  });
-
-  // Array com as cores disponíveis para o cubo (ciclo infinito a cada toque)
-  const colors = ['#00B4D8', '#FF6B35', '#FFD700', '#FF0040', '#90E0EF', '#00FF88'];
-
-  // Índice atual na lista de cores; começa em 0 (azul ciano)
-  let ci = 0;
-
-  // Evento de click/tap no cubo (detetado pelo raycaster da câmara).
-  // A cada toque, avança para a cor seguinte no array (ciclo com módulo %),
-  // aplica a nova cor ao cubo via setAttribute, e atualiza o overlay com a cor atual.
-  cube.addEventListener('click', () => {
-    ci = (ci + 1) % colors.length;          // Avança e reinicia ao atingir o fim do array
-    cube.setAttribute('color', colors[ci]); // Aplica a nova cor ao material do cubo
-    overlay.textContent = `🎨 Cor ${ci + 1}/${colors.length} — toca outra vez!`; // Feedback visual
-  });
-</script>
+  <div class="note">
+    <p><strong>Como usar:</strong> Faz upload de toda esta pasta para GitHub Pages ou Glitch. O index.html serve de portal. Para Image Tracking (Ex.1/2/5), mostra o cartão-target no ecrã ou impresso. Para Face Tracking (Ex.3/4), basta a webcam. Para Location (Ex.6), permite GPS.</p>
+  </div>
 </body>
 </html>
