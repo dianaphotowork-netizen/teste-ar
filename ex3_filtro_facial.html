@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<!-- Declaração HTML5 -->
+<html>
+<head>
+  <!-- Codificação UTF-8 -->
+  <meta charset="UTF-8">
+  <!-- Viewport responsivo -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ex.3 — Filtro Facial AR</title>
+
+  <!-- A-Frame: motor 3D/WebXR -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <!--
+    MindAR versão Face Tracking (diferente do Image Tracking).
+    Este ficheiro específico adiciona rastreamento facial com 468 pontos de âncora
+    baseados no MediaPipe Face Mesh do Google.
+  -->
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-aframe.prod.js"></script>
+
+  <style>
+    /* Cena AR ocupa o ecrã inteiro */
+    body { margin: 0; overflow: hidden; }
+
+    /* Barra de informação no topo — fundo laranja fixo (não muda de estado neste exercício) */
+    #overlay {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 999;
+      background: rgba(255,107,53,0.85); /* Laranja semi-transparente */
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-family: sans-serif;
+      font-size: 14px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Instrução fixa: este exercício não deteta targets de imagem, usa a câmara frontal -->
+<div id="overlay">🎭 Filtro Facial — Olhe para a câmara</div>
+
+<!--
+  <a-scene> com mindar-face (face tracking, não image tracking).
+  - autoStart: true → ativa a câmara frontal automaticamente
+  - uiScanning: no → sem ecrã de scanning
+  O restante segue a mesma configuração padrão de todos os exercícios.
+-->
+<a-scene
+  mindar-face="autoStart: true; uiScanning: no;"
+  color-space="sRGB"
+  renderer="colorManagement: true, physicallyCorrectLights"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false">
+
+  <!--
+    Câmara com active="false": no face tracking, o MindAR gere a câmara internamente.
+    A câmara A-Frame é desativada para não interferir com o feed da câmara facial.
+  -->
+  <a-camera active="false" position="0 0 0"></a-camera>
+
+  <!--
+    ══════════════════════════════════════════════
+    ÓCULOS — ancorados no ponto 168 (ponte do nariz)
+    anchorIndex: 168 é o ponto central entre os olhos
+    ══════════════════════════════════════════════
+  -->
+  <a-entity mindar-face-target="anchorIndex: 168">
+
+    <!--
+      Lente esquerda dos óculos.
+      - <a-ring>: aro circular dourado (armação)
+      - <a-circle>: lente semi-transparente escura dentro do aro
+      - position x negativo → lado esquerdo do rosto (da perspetiva da câmara)
+      - material side: double → visível de ambos os lados (evita culling)
+      - metalness: 0.9; roughness: 0.1 → aspeto muito metálico e brilhante
+    -->
+    <a-ring position="-0.03 0.015 0.05" radius-inner="0.012" radius-outer="0.022"
+      color="#FFD700" material="side: double; metalness: 0.9; roughness: 0.1"></a-ring>
+    <a-circle position="-0.03 0.015 0.049" radius="0.018" color="#1a1a2e" opacity="0.5" material="side: double"></a-circle>
+
+    <!--
+      Lente direita dos óculos (posição x positivo → lado direito).
+      Mesmas dimensões e materiais que a lente esquerda.
+    -->
+    <a-ring position="0.03 0.015 0.05" radius-inner="0.012" radius-outer="0.022"
+      color="#FFD700" material="side: double; metalness: 0.9; roughness: 0.1"></a-ring>
+    <a-circle position="0.03 0.015 0.049" radius="0.018" color="#1a1a2e" opacity="0.5" material="side: double"></a-circle>
+
+    <!--
+      Ponte dos óculos: barra fina dourada que liga as duas lentes no centro.
+      - width: 0.02 → largura estreita
+      - height/depth: muito pequenos para simular uma ponte realista
+    -->
+    <a-box position="0 0.015 0.05" width="0.02" height="0.004" depth="0.003"
+      color="#FFD700" material="metalness: 0.9; roughness: 0.1"></a-box>
+  </a-entity>
+
+  <!--
+    ══════════════════════════════════════════════
+    COROA — ancorada no ponto 10 (testa, centro)
+    Inclui base cilíndrica, 5 pontas e jóia central
+    ══════════════════════════════════════════════
+  -->
+  <a-entity mindar-face-target="anchorIndex: 10">
+
+    <!--
+      Base da coroa: cilindro dourado aberto (open-ended: true → sem tampas).
+      - animation: roda 360° no eixo Y em 8 segundos → efeito de brilho giratório
+    -->
+    <a-cylinder position="0 0.07 0" radius="0.05" height="0.01" color="#FFD700"
+      material="metalness: 0.9; roughness: 0.1" open-ended="true"
+      animation="property: rotation; to: 0 360 0; dur: 8000; loop: true; easing: linear">
+    </a-cylinder>
+
+    <!--
+      5 pontas da coroa distribuídas em círculo (calculadas manualmente em coordenadas polares).
+      Cada ponta é um cone com ponta afilada (radius-top: 0).
+      As posições x/z correspondem a ângulos de 72° entre si (360°/5 = 72°).
+    -->
+    <!-- Ponta frontal (0°) -->
+    <a-cone position="0 0.09 0.045" radius-bottom="0.008" radius-top="0" height="0.03"
+      color="#FFD700" material="metalness: 0.9; roughness: 0.1"></a-cone>
+    <!-- Ponta direita-frontal (72°) -->
+    <a-cone position="0.043 0.09 0.014" radius-bottom="0.008" radius-top="0" height="0.03"
+      color="#FFD700" material="metalness: 0.9; roughness: 0.1"></a-cone>
+    <!-- Ponta direita-traseira (144°) -->
+    <a-cone position="0.026 0.09 -0.036" radius-bottom="0.008" radius-top="0" height="0.03"
+      color="#FFD700" material="metalness: 0.9; roughness: 0.1"></a-cone>
+    <!-- Ponta esquerda-traseira (216°) -->
+    <a-cone position="-0.026 0.09 -0.036" radius-bottom="0.008" radius-top="0" height="0.03"
+      color="#FFD700" material="metalness: 0.9; roughness: 0.1"></a-cone>
+    <!-- Ponta esquerda-frontal (288°) -->
+    <a-cone position="-0.043 0.09 0.014" radius-bottom="0.008" radius-top="0" height="0.03"
+      color="#FFD700" material="metalness: 0.9; roughness: 0.1"></a-cone>
+
+    <!--
+      Jóia central vermelha no topo da ponta frontal.
+      - emissive: #FF0040 com intensidade 0.5 → brilho próprio (self-illumination)
+      - animation: pulsa entre escala 1 e 1.5, 800ms, em loop
+    -->
+    <a-sphere position="0 0.1 0.045" radius="0.006" color="#FF0040"
+      material="metalness: 0.3; roughness: 0.2; emissive: #FF0040; emissiveIntensity: 0.5"
+      animation="property: scale; from: 1 1 1; to: 1.5 1.5 1.5; dur: 800; dir: alternate; loop: true; easing: easeInOutSine">
+    </a-sphere>
+  </a-entity>
+
+  <!--
+    ══════════════════════════════════════════════
+    NARIZ DE PALHAÇO — ancorado no ponto 1 (ponta do nariz)
+    ══════════════════════════════════════════════
+  -->
+  <a-entity mindar-face-target="anchorIndex: 1">
+    <!--
+      Esfera vermelha que pulsa sobre a ponta do nariz.
+      - z=0.04: projetada para a frente do rosto
+      - animation: escala entre 1 e 1.2, ciclo de 600ms → pulsação rápida
+    -->
+    <a-sphere position="0 0 0.04" radius="0.013" color="#FF2020" material="roughness: 0.5"
+      animation="property: scale; from: 1 1 1; to: 1.2 1.2 1.2; dur: 600; dir: alternate; loop: true; easing: easeInOutSine">
+    </a-sphere>
+  </a-entity>
+
+  <!--
+    ══════════════════════════════════════════════
+    BLUSH (bochecha rosa) — bochecha esquerda, ponto 234
+    ══════════════════════════════════════════════
+  -->
+  <a-entity mindar-face-target="anchorIndex: 234">
+    <!--
+      Esfera rosa semi-transparente que pulsa lentamente.
+      - opacity: 0.45 → semi-transparente para efeito de blush suave
+      - dur: 1200ms → pulsação mais lenta que o nariz
+    -->
+    <a-sphere position="0 0 0.03" radius="0.013" color="#FF69B4" opacity="0.45"
+      animation="property: scale; from: 0.8 0.8 0.8; to: 1.3 1.3 1.3; dur: 1200; dir: alternate; loop: true; easing: easeInOutSine">
+    </a-sphere>
+  </a-entity>
+
+  <!--
+    ══════════════════════════════════════════════
+    BLUSH (bochecha rosa) — bochecha direita, ponto 454
+    ══════════════════════════════════════════════
+  -->
+  <a-entity mindar-face-target="anchorIndex: 454">
+    <!--
+      Idêntico ao blush esquerdo mas com delay: 200ms para dessincronizar as pulsações,
+      criando um efeito visual mais natural e assimétrico.
+    -->
+    <a-sphere position="0 0 0.03" radius="0.013" color="#FF69B4" opacity="0.45"
+      animation="property: scale; from: 0.8 0.8 0.8; to: 1.3 1.3 1.3; dur: 1200; dir: alternate; loop: true; easing: easeInOutSine; delay: 200">
+    </a-sphere>
+  </a-entity>
+
+</a-scene>
+</body>
+</html>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<!-- Declaração HTML5 -->
+<html>
+<head>
+  <!-- Codificação UTF-8 -->
+  <meta charset="UTF-8">
+  <!-- Viewport responsivo -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ex.6 — Location-Based AR</title>
+
+  <!--
+    A-Frame versão 1.3.0 (usada pelo AR.js — versão mais estável com esta biblioteca).
+    NOTA: versão diferente dos outros exercícios (1.5.0) por compatibilidade com AR.js.
+  -->
+  <script src="https://aframe.io/releases/1.3.0/aframe.min.js"></script>
+
+  <!--
+    Componente look-at: faz com que um entity fique sempre virado para a câmara.
+    Necessário para os textos dos POIs serem sempre legíveis independente da direção.
+  -->
+  <script src="https://unpkg.com/aframe-look-at-component@0.8.0/dist/aframe-look-at-component.min.js"></script>
+
+  <!--
+    AR.js: biblioteca de AR baseada em localização GPS (diferente do MindAR).
+    - Usa a câmara do dispositivo como fundo em tempo real
+    - Posiciona objetos 3D em coordenadas GPS reais (latitude/longitude)
+    - Componentes adicionados: gps-camera, gps-entity-place
+  -->
+  <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar-nft.js"></script>
+
+  <style>
+    /* Cena AR ocupa o ecrã inteiro */
+    body { margin: 0; overflow: hidden; }
+
+    /* Painel de informação no topo com gradiente para não tapar o vídeo bruscamente */
+    #info {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 999;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
+      color: #fff; padding: 15px 20px; font-family: sans-serif;
+    }
+    #info h3 { font-size: 14px; color: #90E0EF; margin: 0 0 5px; }
+    #info p  { font-size: 12px; color: #8B95A2; line-height: 1.5; margin: 0; }
+
+    /* Barra de coordenadas GPS no fundo do ecrã */
+    #coords {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 999; background: rgba(0,180,216,0.85); color: #fff;
+      padding: 8px 18px; border-radius: 20px; font-family: monospace; font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Painel de instruções: explica como usar em exterior e como simular em desktop -->
+<div id="info">
+  <h3>📍 Location-Based AR — POIs Virtuais</h3>
+  <p>Permita acesso à localização. Os POIs estão a ~50m à sua volta.<br>
+  <strong>Exterior:</strong> funciona com GPS real. <strong>Desktop:</strong> simule no DevTools → Sensors → Geolocation.</p>
+</div>
+
+<!-- Exibe as coordenadas GPS obtidas (ou mensagem de erro) -->
+<div id="coords">A obter localização...</div>
+
+<!--
+  <a-scene> com AR.js (não MindAR).
+  - arjs: configura o AR.js
+      sourceType: webcam → usa a câmara do dispositivo como fundo
+      videoTexture: true → renderiza o vídeo como textura (melhor performance)
+      debugUIEnabled: false → esconde o painel de debug do AR.js
+  - renderer: logarithmicDepthBuffer: true → importante para AR baseado em GPS,
+    evita z-fighting com objetos muito distantes (escalas em metros GPS)
+
+  NOTA: não usa mindar-image nem mindar-face — este exercício usa AR.js com GPS.
+-->
+<a-scene
+  vr-mode-ui="enabled: false"
+  arjs="sourceType: webcam; videoTexture: true; debugUIEnabled: false;"
+  renderer="colorManagement: true; logarithmicDepthBuffer: true;">
+
+  <!--
+    <a-camera> com componentes AR.js:
+    - gps-camera: substitui a câmara padrão por uma câmara com orientação GPS.
+      Usa o sensor de orientação do dispositivo + GPS para posicionar a câmara
+      no espaço do mundo real.
+    - rotation-reader: necessário para que o gps-camera leia a rotação do dispositivo
+  -->
+  <a-camera gps-camera rotation-reader></a-camera>
+
+  <!--
+    Os POIs (Points of Interest) são criados dinamicamente pelo JavaScript
+    após obter as coordenadas GPS do utilizador.
+    A cena começa vazia e é populada pelo script abaixo.
+  -->
+
+</a-scene>
+
+<script>
+  /*
+   * Geolocation API: API nativa do browser para obter coordenadas GPS.
+   * navigator.geolocation existe em browsers modernos com suporte a GPS.
+   */
+  if (navigator.geolocation) {
+
+    navigator.geolocation.getCurrentPosition(
+
+      // Callback de sucesso: chamada quando as coordenadas GPS são obtidas
+      (pos) => {
+        const lat = pos.coords.latitude;   // Latitude atual do utilizador
+        const lng = pos.coords.longitude;  // Longitude atual do utilizador
+
+        // Mostra as coordenadas formatadas com 6 casas decimais (~11cm precisão)
+        document.getElementById('coords').textContent = '📍 ' + lat.toFixed(6) + ', ' + lng.toFixed(6);
+
+        /*
+         * offset: ~0.00045 graus ≈ 50 metros (varia ligeiramente com a latitude).
+         * Usado para calcular posições a 50m em cada ponto cardeal relativamente
+         * à posição atual do utilizador.
+         */
+        const offset = 0.00045;
+
+        // Definição dos 4 POIs virtuais (Norte, Este, Sul, Oeste)
+        const pois = [
+          { lat: lat + offset, lng: lng,          color: '#00B4D8', label: 'Norte',  shape: 'box'          },
+          { lat: lat,          lng: lng + offset,  color: '#FF6B35', label: 'Este',   shape: 'sphere'       },
+          { lat: lat - offset, lng: lng,           color: '#FFD700', label: 'Sul',    shape: 'cone'         },
+          { lat: lat,          lng: lng - offset,  color: '#FF0040', label: 'Oeste',  shape: 'dodecahedron' }
+        ];
+
+        // Referência à cena A-Frame onde os POIs serão inseridos
+        const scene = document.querySelector('a-scene');
+
+        // Cria dinamicamente um entity A-Frame para cada POI
+        pois.forEach(poi => {
+
+          /*
+           * <a-entity gps-entity-place>: componente AR.js que posiciona
+           * este entity nas coordenadas GPS especificadas no mundo real.
+           * O AR.js calcula automaticamente a posição 3D relativa à câmara.
+           */
+          const entity = document.createElement('a-entity');
+          entity.setAttribute('gps-entity-place', 'latitude: ' + poi.lat + '; longitude: ' + poi.lng);
+
+          // Cria o objeto 3D (forma geométrica) do POI
+          const shape = document.createElement('a-' + poi.shape); // ex: 'a-box', 'a-sphere'
+          shape.setAttribute('color', poi.color);
+          shape.setAttribute('scale', '5 5 5');            // Escala grande (visível a 50m)
+          shape.setAttribute('material', 'metalness: 0.5; roughness: 0.3');
+          // Animação de rotação contínua para o POI ser visível mesmo ao longe
+          shape.setAttribute('animation', 'property: rotation; to: 0 360 0; dur: 4000; loop: true; easing: linear');
+          entity.appendChild(shape);
+
+          /*
+           * Texto do label do POI.
+           * - look-at="[gps-camera]": o texto roda para ficar sempre virado para a câmara
+           *   (usa o componente look-at carregado no <head>)
+           * - scale: 15 15 15 → muito grande para ser legível a 50m de distância
+           * - position y=8: acima do objeto geométrico
+           */
+          const text = document.createElement('a-text');
+          text.setAttribute('value', poi.label);
+          text.setAttribute('look-at', '[gps-camera]');    // Sempre virado para o utilizador
+          text.setAttribute('scale', '15 15 15');
+          text.setAttribute('position', '0 8 0');
+          text.setAttribute('align', 'center');
+          text.setAttribute('color', '#FFFFFF');
+          entity.appendChild(text);
+
+          // Adiciona o entity completo (objeto + texto) à cena
+          scene.appendChild(entity);
+        });
+      },
+
+      // Callback de erro: chamada se o GPS falhar ou o utilizador negar a permissão
+      (err) => {
+        document.getElementById('coords').textContent = '❌ Erro GPS: ' + err.message;
+      },
+
+      // Opções da API de geolocalização
+      { enableHighAccuracy: true } // Usa GPS de alta precisão (mais lento mas mais exato)
+    );
+
+  } else {
+    // Browser não suporta a API de geolocalização (muito raro em browsers modernos)
+    document.getElementById('coords').textContent = '❌ Geolocalização não suportada';
+  }
+</script>
+</body>
+</html>

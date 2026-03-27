@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<!-- Declaração HTML5 -->
+<html>
+<head>
+  <!-- Codificação UTF-8 -->
+  <meta charset="UTF-8">
+  <!-- Viewport responsivo -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ex.5 — Custom Components JS</title>
+
+  <!-- A-Frame: motor 3D/WebXR -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <!-- MindAR Image Tracking: rastreamento de imagem via câmara -->
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+  <style>
+    /* Cena AR ocupa o ecrã inteiro */
+    body { margin: 0; overflow: hidden; }
+
+    /* Barra de estado no topo */
+    #overlay {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 999; background: rgba(0,0,0,0.75); color: #00B4D8;
+      padding: 10px 20px; border-radius: 20px; font-family: sans-serif;
+      font-size: 14px; text-align: center;
+    }
+
+    /* Contador de taps no fundo do ecrã (atualizado pelo componente tap-to-cycle) */
+    #counter {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 999; background: rgba(0,180,216,0.85); color: #fff;
+      padding: 8px 18px; border-radius: 20px; font-family: monospace;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="overlay">📷 Aponte e toque nos objetos 3D</div>
+<div id="counter">Taps: 0</div>
+
+<!--
+  ══════════════════════════════════════════════════════════
+  CUSTOM COMPONENTS — devem ser registados ANTES do <a-scene>
+  para estarem disponíveis quando a cena é inicializada.
+  AFRAME.registerComponent(name, definition) cria um novo
+  componente reutilizável que pode ser usado como atributo HTML.
+  ══════════════════════════════════════════════════════════
+-->
+<script>
+
+  /* ═══════════════════════════════════════════════════════════
+     CUSTOM COMPONENT 1: tap-to-cycle
+     Troca a cor do objeto a cada click/tap, ciclando por uma lista de cores.
+     Uso HTML: tap-to-cycle="colors: #cor1,#cor2,#cor3"
+     ═══════════════════════════════════════════════════════════ */
+  AFRAME.registerComponent('tap-to-cycle', {
+
+    // schema: define as propriedades configuráveis do componente (como atributos HTML)
+    schema: {
+      colors: { type: 'string', default: '#00B4D8,#FF6B35,#FFD700,#FF0040' }
+      // type: 'string' → valor recebido como texto separado por vírgulas
+    },
+
+    // init(): executado uma vez quando o componente é criado/adicionado ao entity
+    init: function () {
+      this.state = 0;                          // Índice da cor atual
+      this.colors = this.data.colors.split(','); // Converte a string em array de cores
+      this.taps = 0;                           // Contador de taps total
+
+      // Adiciona listener de click ao entity pai (this.el)
+      this.el.addEventListener('click', () => {
+        // Avança para a próxima cor (ciclo com módulo)
+        this.state = (this.state + 1) % this.colors.length;
+        this.taps++;
+
+        // Aplica a nova cor ao material do entity
+        this.el.setAttribute('material', 'color', this.colors[this.state]);
+
+        // Atualiza o contador visível no ecrã
+        document.getElementById('counter').textContent =
+          'Taps: ' + this.taps + ' | Cor: ' + (this.state + 1) + '/' + this.colors.length;
+      });
+    }
+  });
+
+
+  /* ═══════════════════════════════════════════════════════════
+     CUSTOM COMPONENT 2: auto-spin
+     Rotação contínua controlada por tick() (executado a cada frame).
+     Uso HTML: auto-spin="speed: 1; axis: y"
+     ═══════════════════════════════════════════════════════════ */
+  AFRAME.registerComponent('auto-spin', {
+
+    schema: {
+      speed: { type: 'number', default: 1 },         // Velocidade de rotação (multiplicador)
+      axis:  { type: 'string', default: 'y' }         // Eixo de rotação: 'x', 'y' ou 'z'
+    },
+
+    /**
+     * tick(time, delta): executado em cada frame do loop de renderização.
+     * @param time  — milissegundos desde o início da cena
+     * @param delta — milissegundos desde o frame anterior (varia com a taxa de frames)
+     *
+     * A fórmula: speed * (delta/1000) * 60
+     * normaliza a rotação para ser independente da taxa de frames:
+     * - delta/1000 converte ms para segundos
+     * - *60 equivale a "graus por segundo a 60fps"
+     */
+    tick: function (time, delta) {
+      const r = this.el.getAttribute('rotation');     // Lê a rotação atual {x, y, z}
+      const d = this.data.speed * (delta / 1000) * 60; // Calcula incremento normalizado
+      r[this.data.axis] += d;                         // Incrementa o eixo configurado
+      this.el.setAttribute('rotation', r);            // Aplica a nova rotação
+    }
+  });
+
+
+  /* ═══════════════════════════════════════════════════════════
+     CUSTOM COMPONENT 3: hover-float
+     Flutuação sinusoidal suave no eixo Y.
+     Uso HTML: hover-float="amplitude: 0.05; speed: 2"
+     ═══════════════════════════════════════════════════════════ */
+  AFRAME.registerComponent('hover-float', {
+
+    schema: {
+      amplitude: { type: 'number', default: 0.05 }, // Altura máxima da flutuação (unidades)
+      speed:     { type: 'number', default: 2 }      // Velocidade da oscilação (ciclos/segundo)
+    },
+
+    // init(): guarda a posição Y original para usar como centro da oscilação
+    init: function () {
+      this.baseY = this.el.getAttribute('position').y;
+    },
+
+    /**
+     * tick(time): calcula a posição Y com base numa função seno.
+     * Fórmula: baseY + sin(time/1000 * speed) * amplitude
+     * - time/1000 → converte ms para segundos
+     * - Math.sin() devolve valores entre -1 e 1
+     * - * amplitude → escala a oscilação para a amplitude desejada
+     * Resultado: o objeto flutua suavemente entre baseY-amplitude e baseY+amplitude
+     */
+    tick: function (time) {
+      const p = this.el.getAttribute('position');
+      p.y = this.baseY + Math.sin(time / 1000 * this.data.speed) * this.data.amplitude;
+      this.el.setAttribute('position', p);
+    }
+  });
+</script>
+
+<!--
+  <a-scene> com image tracking padrão.
+  Os custom components registados acima já estão disponíveis
+  para usar como atributos em qualquer entity dentro da cena.
+-->
+<a-scene
+  mindar-image="imageTargetSrc: https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind; autoStart: true; uiScanning: no;"
+  color-space="sRGB"
+  renderer="colorManagement: true, physicallyCorrectLights"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false">
+
+  <!--
+    Câmara com cursor e raycaster para detetar cliques nos objetos.
+    objects: .clickable → só objetos com essa classe são considerados clicáveis.
+  -->
+  <a-camera position="0 0 0" look-controls="enabled: false"
+    cursor="fuse: false; rayOrigin: mouse;"
+    raycaster="far: 10000; objects: .clickable">
+  </a-camera>
+
+  <!-- Entity ligada ao target de imagem (pai de todos os objetos AR) -->
+  <a-entity mindar-image-target="targetIndex: 0">
+
+    <!-- Plano de fundo escuro semi-transparente -->
+    <a-plane position="0 0.2 -0.02" width="1.1" height="1" color="#0D1B2A" opacity="0.5"></a-plane>
+
+    <!--
+      CUBO: usa os componentes auto-spin + tap-to-cycle em simultâneo.
+      - auto-spin="speed: 0.8; axis: y" → roda no eixo Y a 80% da velocidade padrão
+      - tap-to-cycle → cicla por 5 cores ao clicar
+      - class="clickable" → necessário para o raycaster detetar o toque
+    -->
+    <a-box class="clickable"
+      position="0 0.35 0.05"
+      scale="0.2 0.2 0.2"
+      color="#00B4D8"
+      material="metalness: 0.3; roughness: 0.5"
+      auto-spin="speed: 0.8; axis: y"
+      tap-to-cycle="colors: #00B4D8,#FF6B35,#FFD700,#FF0040,#90E0EF">
+    </a-box>
+
+    <!--
+      ESFERA: usa hover-float + tap-to-cycle.
+      - hover-float="amplitude: 0.04; speed: 1.5" → flutua 4cm a 1.5 ciclos/segundo
+      - tap-to-cycle → cicla por 4 cores ao clicar
+    -->
+    <a-sphere class="clickable"
+      position="-0.35 0.35 0.05"
+      radius="0.09"
+      color="#FFD700"
+      material="metalness: 0.6; roughness: 0.2"
+      hover-float="amplitude: 0.04; speed: 1.5"
+      tap-to-cycle="colors: #FFD700,#00B4D8,#FF6B35,#FF0040">
+    </a-sphere>
+
+    <!--
+      DODECAEDRO: usa auto-spin no eixo X + tap-to-cycle.
+      - auto-spin="speed: 1.2; axis: x" → roda no eixo X (tombamento) mais rápido
+      - tap-to-cycle → cicla por 4 cores ao clicar
+    -->
+    <a-dodecahedron class="clickable"
+      position="0.35 0.35 0.05"
+      radius="0.09"
+      color="#FF0040"
+      material="metalness: 0.5; roughness: 0.3"
+      auto-spin="speed: 1.2; axis: x"
+      tap-to-cycle="colors: #FF0040,#90E0EF,#FFD700,#00B4D8">
+    </a-dodecahedron>
+
+    <!-- Labels identificativos abaixo de cada objeto -->
+    <a-text value="auto-spin"   position="0 0.1 0.01"     align="center" color="#00B4D8" width="1"></a-text>
+    <a-text value="hover-float" position="-0.35 0.1 0.01" align="center" color="#FFD700" width="1"></a-text>
+    <a-text value="auto-spin X" position="0.35 0.1 0.01"  align="center" color="#FF0040" width="1"></a-text>
+
+    <!-- Instrução geral no fundo da composição -->
+    <a-text value="TOCA PARA MUDAR COR" position="0 -0.15 0.01" align="center" color="#FFFFFF" width="2"></a-text>
+
+  </a-entity>
+</a-scene>
+</body>
+</html>

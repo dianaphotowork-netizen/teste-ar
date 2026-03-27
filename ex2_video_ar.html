@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<!-- Declaração HTML5 -->
+<html>
+<head>
+  <!-- Codificação UTF-8 para suporte a acentos e caracteres especiais -->
+  <meta charset="UTF-8">
+  <!-- Viewport responsivo: adapta a largura ao ecrã do dispositivo -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ex.2 — Vídeo AR sobre Target</title>
+
+  <!-- A-Frame: motor 3D/WebXR declarativo -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <!-- MindAR: extensão A-Frame para rastreamento de imagem (Image Tracking) -->
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+  <style>
+    /* Remove margens e scroll para a cena AR preencher o ecrã completo */
+    body { margin: 0; overflow: hidden; }
+
+    /* Caixa de estado flutuante no topo da página */
+    #overlay {
+      position: fixed;              /* Fixo no ecrã */
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);  /* Centra horizontalmente */
+      z-index: 999;                 /* Por cima de todos os outros elementos */
+      background: rgba(0,0,0,0.75); /* Fundo preto semi-transparente */
+      color: #00B4D8;               /* Texto azul ciano */
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-family: sans-serif;
+      font-size: 14px;
+      text-align: center;
+      transition: all 0.3s;         /* Transição suave ao mudar de estado */
+    }
+
+    /* Estado "target encontrado": fundo laranja, texto branco */
+    #overlay.found { background: rgba(255,107,53,0.85); color: #fff; }
+  </style>
+</head>
+<body>
+
+<!-- Mensagem inicial antes de o target ser detetado -->
+<div id="overlay">📷 Aponte para o target — o vídeo reproduz automaticamente</div>
+
+<!--
+  <a-scene>: raiz da cena 3D A-Frame.
+  - mindar-image: configura rastreamento de imagem
+      imageTargetSrc: ficheiro .mind com os dados do target
+      autoStart: true → inicia a câmara automaticamente
+      uiScanning: no → desativa o ecrã de scanning padrão do MindAR
+  - color-space: sRGB → espaço de cor standard
+  - renderer: ativa gestão de cor e luzes PBR (Physically Based Rendering)
+  - vr-mode-ui: false → esconde botão de entrar em VR
+  - device-orientation-permission-ui: false → não pede permissão de orientação
+-->
+<a-scene
+  mindar-image="imageTargetSrc: https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind; autoStart: true; uiScanning: no;"
+  color-space="sRGB"
+  renderer="colorManagement: true, physicallyCorrectLights"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false">
+
+  <!--
+    <a-assets>: pré-carrega recursos antes da cena iniciar.
+    O elemento <video> define o vídeo que será usado como textura AR.
+    Atributos importantes:
+      - playsinline / webkit-playsinline: obrigatório em iOS para reproduzir sem fullscreen
+      - muted: necessário para autoplay funcionar na maioria dos browsers
+      - crossorigin="anonymous": permite carregar vídeo de outro domínio (CORS)
+      - loop: reinicia automaticamente no fim
+      - preload="auto": começa a descarregar o vídeo logo ao carregar a página
+  -->
+  <a-assets>
+    <video id="vid"
+      src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"
+      playsinline webkit-playsinline muted crossorigin="anonymous" loop preload="auto">
+    </video>
+  </a-assets>
+
+  <!--
+    Câmara virtual sem controlos manuais (o MindAR posiciona-a automaticamente).
+    Não tem cursor/raycaster porque não há objetos clicáveis neste exercício.
+  -->
+  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+  <!--
+    Entity ligada ao target de imagem (targetIndex: 0).
+    Tudo o que está dentro é mostrado/escondido automaticamente pelo MindAR
+    conforme o target entra ou sai do campo de visão da câmara.
+  -->
+  <a-entity mindar-image-target="targetIndex: 0">
+
+    <!--
+      Plano de moldura azul ciano ligeiramente maior que o vídeo.
+      Fica no plano z=0, por isso aparece por baixo do vídeo (z=0.005).
+    -->
+    <a-plane position="0 0 0" width="1.08" height="0.65" color="#00B4D8" opacity="0.9"></a-plane>
+
+    <!--
+      Plano de vídeo: usa o elemento <video id="vid"> como textura.
+      - src="#vid": referência ao asset pelo id
+      - position z=0.005: ligeiramente à frente da moldura para evitar z-fighting
+      - width/height: dimensões do plano em unidades A-Frame (proporção 16:9 aproximada)
+    -->
+    <a-video src="#vid" position="0 0 0.005" width="1" height="0.56"></a-video>
+
+    <!-- Texto descritivo abaixo do vídeo -->
+    <a-text value="Video AR Demo" position="0 -0.4 0" align="center" color="#FFFFFF" width="1.5"></a-text>
+
+    <!--
+      Indicador visual animado (anel vermelho que pulsa).
+      - from/to scale: escala de 0.8 a 1.3 em todos os eixos
+      - dir: alternate → expande e contrai continuamente
+      - dur: 800ms por meio ciclo
+    -->
+    <a-ring position="0.45 -0.38 0" radius-inner="0.02" radius-outer="0.03" color="#FF0040"
+      animation="property: scale; from: 0.8 0.8 0.8; to: 1.3 1.3 1.3; dur: 800; dir: alternate; loop: true; easing: easeInOutSine">
+    </a-ring>
+
+  </a-entity>
+</a-scene>
+
+<script>
+  // Referência ao overlay de estado no topo do ecrã
+  const overlay = document.getElementById('overlay');
+
+  // Referência ao entity MindAR que controla a visibilidade dos objetos AR
+  const target = document.querySelector('[mindar-image-target]');
+
+  // Referência ao elemento de vídeo HTML para controlar play/pause via JS
+  const video = document.getElementById('vid');
+
+  // Evento disparado pelo MindAR quando o target de imagem é detetado.
+  // Atualiza o overlay para laranja e inicia a reprodução do vídeo.
+  // .catch() trata o caso em que o browser bloqueia o autoplay (requer gesto do utilizador).
+  target.addEventListener('targetFound', () => {
+    overlay.textContent = '▶️ Vídeo a reproduzir — afaste para pausar';
+    overlay.classList.add('found');
+    video.play().catch(e => console.log('Autoplay needs user gesture:', e));
+  });
+
+  // Evento disparado quando o target sai do campo de visão.
+  // Repõe o overlay inicial e pausa o vídeo para poupar recursos.
+  target.addEventListener('targetLost', () => {
+    overlay.textContent = '📷 Aponte para o target — o vídeo reproduz automaticamente';
+    overlay.classList.remove('found');
+    video.pause();
+  });
+</script>
+</body>
+</html>

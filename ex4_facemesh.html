@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<!-- Declaração HTML5 -->
+<html>
+<head>
+  <!-- Codificação UTF-8 -->
+  <meta charset="UTF-8">
+  <!-- Viewport responsivo -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ex.4 — Face Mesh e Occluder</title>
+
+  <!-- A-Frame: motor 3D/WebXR -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <!-- MindAR Face Tracking: rastreamento facial com 468 pontos -->
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-aframe.prod.js"></script>
+
+  <style>
+    /* Cena AR ocupa o ecrã inteiro */
+    body { margin: 0; overflow: hidden; }
+
+    /* Barra de botões de controlo no fundo do ecrã */
+    #controls {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%); /* Centra horizontalmente */
+      z-index: 999;
+      display: flex;
+      gap: 8px; /* Espaço entre botões */
+    }
+
+    /* Estilo base para todos os botões */
+    #controls button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: sans-serif;
+      transition: all 0.2s; /* Transição suave ao hover/active */
+    }
+
+    /* Cores específicas de cada botão pelo modo que ativam */
+    .btn-mesh  { background: #00B4D8; color: #fff; } /* Azul ciano → Face Mesh */
+    .btn-occ   { background: #FF6B35; color: #fff; } /* Laranja → Occluder */
+    .btn-rings { background: #FFD700; color: #333; } /* Amarelo → Sem Occluder */
+    .btn-off   { background: #415A77; color: #fff; } /* Cinza azulado → Limpar */
+
+    /* Estado ativo: contorno branco e ligeiro aumento de escala */
+    button.active { outline: 3px solid #fff; transform: scale(1.05); }
+
+    /* Barra de informação no topo */
+    #info {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 999;
+      background: rgba(0,0,0,0.75);
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-family: sans-serif;
+      font-size: 13px;
+      text-align: center;
+      max-width: 90%; /* Evita ultrapassar os limites do ecrã em mobile */
+    }
+  </style>
+</head>
+<body>
+
+<!-- Mensagem de estado atualizada pelo JavaScript conforme o modo selecionado -->
+<div id="info">🎭 Olhe para a câmara e escolha um modo em baixo</div>
+
+<!-- Barra de botões: cada botão chama setMode() com um modo diferente -->
+<div id="controls">
+  <!-- "active" aplicado por defeito ao primeiro modo (Face Mesh) -->
+  <button class="btn-mesh active" onclick="setMode('mesh')">Face Mesh</button>
+  <button class="btn-occ"         onclick="setMode('occluder')">Occluder</button>
+  <button class="btn-rings"       onclick="setMode('rings')">Sem Occluder</button>
+  <button class="btn-off"         onclick="setMode('off')">Limpar</button>
+</div>
+
+<!--
+  <a-scene> com face tracking.
+  logarithmicDepthBuffer não é usado aqui (ao contrário do ex6),
+  mas o depth buffer padrão é suficiente para o occluder funcionar corretamente.
+-->
+<a-scene
+  mindar-face="autoStart: true; uiScanning: no;"
+  color-space="sRGB"
+  renderer="colorManagement: true, physicallyCorrectLights"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false">
+
+  <!-- Câmara desativada: no face tracking o MindAR gere a câmara internamente -->
+  <a-camera active="false" position="0 0 0"></a-camera>
+
+  <!--
+    ══════════════════════════════════════════════
+    FACE MESH — malha 3D colorida sobre o rosto
+    anchorIndex: 168 (ponte do nariz, ponto central)
+    ══════════════════════════════════════════════
+  -->
+  <a-entity mindar-face-target="anchorIndex: 168">
+    <!--
+      mindar-face-geometry: componente especial do MindAR que gera uma malha 3D
+      com a geometria exata do rosto detetado (468 vértices do MediaPipe Face Mesh).
+      - color: #00B4D8 → azul ciano semi-transparente
+      - opacity: 0.35 → 35% opaco, para ver o rosto por baixo
+      - side: double → visível de ambos os lados
+      Visível por defeito (modo 'mesh' é o inicial).
+    -->
+    <a-entity id="facemesh" mindar-face-geometry
+      material="color: #00B4D8; opacity: 0.35; transparent: true; side: double">
+    </a-entity>
+  </a-entity>
+
+  <!--
+    ══════════════════════════════════════════════
+    OCCLUDER — malha invisível que bloqueia a renderização
+    ══════════════════════════════════════════════
+    O occluder é uma técnica de AR onde se usa uma malha do rosto
+    com colorWrite: false (não escreve cor no ecrã) mas escreve no depth buffer.
+    Isto faz com que objetos 3D atrás da malha fiquem ocultos pelo "rosto virtual",
+    criando a ilusão de que os objetos passam realmente atrás do rosto físico.
+  -->
+  <a-entity mindar-face-target="anchorIndex: 168">
+    <!--
+      - colorWrite: false → a malha não é desenhada (invisível)
+      - visible="false" → começa desativado, ativado pelo JavaScript
+      Quando ativo, escreve no Z-buffer e bloqueia pixels atrás do rosto.
+    -->
+    <a-entity id="occluder" mindar-face-geometry visible="false"
+      material="colorWrite: false">
+    </a-entity>
+  </a-entity>
+
+  <!--
+    ══════════════════════════════════════════════
+    ANÉIS ORBITAIS — 3 toros que orbitam o rosto
+    Demonstram o efeito do occluder: com occluder ativo, os anéis
+    ficam ocultos quando passam "atrás" do nariz; sem occluder, atravessam-no.
+    ══════════════════════════════════════════════
+  -->
+  <a-entity mindar-face-target="anchorIndex: 168">
+    <!-- Contentor dos anéis; visible="false" → começa escondido -->
+    <a-entity id="rings" visible="false">
+
+      <!--
+        Anel 1: plano horizontal (sem rotação inicial), cor azul ciano.
+        - radius: 0.12 → raio do toro (distância do centro ao tubo)
+        - radius-tubular: 0.004 → espessura do tubo
+        - animation: roda 360° no eixo Y em 3 segundos
+      -->
+      <a-torus position="0 0 0" radius="0.12" radius-tubular="0.004"
+        color="#00B4D8" material="side: double; metalness: 0.8; roughness: 0.2"
+        animation="property: rotation; to: 0 360 0; dur: 3000; loop: true; easing: linear">
+      </a-torus>
+
+      <!--
+        Anel 2: inclinado 60° no eixo X (plano diagonal), cor laranja.
+        - from/to: mantém a rotação inicial de 60° em X enquanto roda em Y
+        - dur: 4000ms → velocidade diferente para efeito visual assíncrono
+      -->
+      <a-torus position="0 0 0" rotation="60 0 0" radius="0.12" radius-tubular="0.004"
+        color="#FF6B35" material="side: double; metalness: 0.8; roughness: 0.2"
+        animation="property: rotation; from: 60 0 0; to: 60 360 0; dur: 4000; loop: true; easing: linear">
+      </a-torus>
+
+      <!--
+        Anel 3: inclinado 90° no eixo Z (plano vertical), cor dourada.
+        - dur: 5000ms → o mais lento dos três
+        Juntos, os 3 anéis criam uma esfera de rotação à volta do rosto.
+      -->
+      <a-torus position="0 0 0" rotation="0 0 90" radius="0.12" radius-tubular="0.004"
+        color="#FFD700" material="side: double; metalness: 0.8; roughness: 0.2"
+        animation="property: rotation; from: 0 0 90; to: 0 360 90; dur: 5000; loop: true; easing: linear">
+      </a-torus>
+    </a-entity>
+  </a-entity>
+
+</a-scene>
+
+<script>
+  // Referências aos elementos 3D controlados pelos botões
+  const facemesh = document.getElementById('facemesh'); // Malha colorida
+  const occluder = document.getElementById('occluder'); // Malha invisível (depth-only)
+  const rings    = document.getElementById('rings');    // Anéis orbitais
+  const info     = document.getElementById('info');     // Barra de informação no topo
+  const buttons  = document.querySelectorAll('#controls button'); // Todos os botões
+
+  /**
+   * setMode(mode): altera o modo de visualização da cena.
+   * Modos disponíveis:
+   *   'mesh'     → mostra apenas a malha colorida (sem anéis)
+   *   'occluder' → ativa o occluder + anéis → anéis ocultam-se atrás do rosto
+   *   'rings'    → mostra anéis SEM occluder → anéis atravessam o rosto
+   *   'off'      → esconde tudo
+   */
+  function setMode(mode) {
+    // Remove a classe 'active' de todos os botões
+    buttons.forEach(b => b.classList.remove('active'));
+
+    // Mapeia o modo para o índice do botão correspondente e marca-o como ativo
+    const idx = { mesh: 0, occluder: 1, rings: 2, off: 3 }[mode];
+    buttons[idx].classList.add('active');
+
+    // Controla a visibilidade de cada elemento conforme o modo selecionado
+    facemesh.setAttribute('visible', mode === 'mesh');
+    occluder.setAttribute('visible', mode === 'occluder');
+    // Os anéis aparecem tanto em 'occluder' (com efeito) como em 'rings' (sem efeito)
+    rings.setAttribute('visible', mode === 'occluder' || mode === 'rings');
+
+    // Mensagens explicativas para cada modo
+    const msgs = {
+      mesh:     '🎨 Face Mesh — textura semi-transparente sobre o rosto',
+      occluder: '🔮 Occluder ON — os anéis passam "atrás" do nariz!',
+      rings:    '💫 Sem Occluder — os anéis atravessam o rosto (compare!)',
+      off:      '🎭 Escolha um modo em baixo'
+    };
+    info.textContent = msgs[mode];
+  }
+</script>
+</body>
+</html>
